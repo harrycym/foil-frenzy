@@ -500,36 +500,50 @@ async function ripPack(tierId: number, resumePackId?: number) {
       <div class="aura"></div>
       <div class="half bot-half">${PACK_SVG[tierId]}</div>
       <div class="half top-half">${PACK_SVG[tierId]}</div>
+      <div class="tear-guide"><i></i><b class="tear-finger"></b></div>
       <div class="charge-meter"><i id="cm"></i></div></div>`;
   const bp = $("#bp");
+  const st = stage();
   setTimeout(() => bp.classList.replace("enter", "wobble"), 560);
 
-  // tap-to-charge while the chain works: every tap answers at once
-  let charge = 0, taps = 0, ready = false, cards: Card[] | null = null;
-  const onTap = (ev: PointerEvent) => {
-    if (ready) return;
-    taps++;
-    charge = Math.min(1, charge + 0.07);
-    sfx("tap", { level: Math.min(20, taps) });
-    buzz(6);
-    bp.style.setProperty("--hr", `${taps % 2 ? 4 : -4}deg`);
-    bp.classList.remove("hit");
-    void bp.offsetWidth;
-    bp.classList.add("hit");
-    burst(ev.clientX, ev.clientY, { n: 8 + Math.floor(charge * 14), speed: 4 + charge * 6, size: 2.5, life: 30 });
+  // while the chain works the pack charges up by itself; rubbing it throws sparks (no tapping needed)
+  let charge = 0, ready = false, cards: Card[] | null = null, lastSpark = 0, pressed = false;
+  const setCharge = (c: number) => {
+    charge = Math.max(charge, Math.min(1, c));
     ($("#cm") as HTMLElement).style.width = `${charge * 100}%`;
     bp.style.setProperty("--charge", String(charge));
-    if (charge > 0.7) bp.classList.add("charged");
   };
-  bp.addEventListener("pointerdown", onTap);
-  ripHint("Tap the pack to charge it!");
+  const tStart = Date.now();
+  const fill = setInterval(() => { if (!ready) setCharge(0.92 * (1 - Math.exp(-(Date.now() - tStart) / 7000))); }, 200);
+  const onDown = (ev: PointerEvent) => { if (ready) return; pressed = true; sfx("tap", { level: 4 }); buzz(5); burst(ev.clientX, ev.clientY, { n: 8, speed: 4, size: 2.5, life: 26 }); };
+  const onUp = () => { pressed = false; };
+  const onRub = (ev: PointerEvent) => {
+    if (ready || !pressed || Date.now() - lastSpark < 70) return;
+    lastSpark = Date.now();
+    setCharge(Math.min(0.92, charge + 0.015));
+    burst(ev.clientX, ev.clientY, { n: 4 + Math.floor(charge * 6), speed: 3 + charge * 4, size: 2.2, life: 22 });
+  };
+  st.addEventListener("pointerdown", onDown);
+  st.addEventListener("pointermove", onRub);
+  st.addEventListener("pointerup", onUp);
+  st.addEventListener("pointercancel", onUp);
+  const stopCharge = () => {
+    clearInterval(fill);
+    st.removeEventListener("pointerdown", onDown);
+    st.removeEventListener("pointermove", onRub);
+    st.removeEventListener("pointerup", onUp);
+    st.removeEventListener("pointercancel", onUp);
+  };
+  ripHint("Charging up… rub the pack for sparks");
 
   let packId = resumePackId ?? 0;
   const t0 = Date.now();
+  lastBuyTx = undefined;
   try {
     if (!resumePackId) {
       const res = await be.buy(tierId, currency, (s) => ripStatus(STATE_TEXT[s]?.() ?? s));
       packId = res.packId;
+      lastBuyTx = res.txHash;
       if (res.txHash) {
         const url = be.txUrl(res.txHash);
         const a = $("#rip-tx") as HTMLAnchorElement;
@@ -545,7 +559,7 @@ async function ripPack(tierId: number, resumePackId?: number) {
       cards = await be.reveal(packId, (s) => ripStatus(STATE_TEXT[s]?.() ?? s));
     } finally { stopRoll(); }
   } catch (e) {
-    bp.removeEventListener("pointerdown", onTap);
+    stopCharge();
     sfx("error");
     buzz([40, 40, 40]);
     const bought = packId > 0;
@@ -565,21 +579,21 @@ async function ripPack(tierId: number, resumePackId?: number) {
   const wait = 1300 - (Date.now() - t0);
   if (wait > 0) await sleep(wait);
   ready = true;
-  bp.removeEventListener("pointerdown", onTap);
+  stopCharge();
 
   // order: best card last (classic rip suspense)
   cards = [...cards].sort((a, b) => a.rarity - b.rarity);
   const best = cards[cards.length - 1]?.rarity ?? 0;
   // tease: the pack glows with a hint of the best rarity
   bp.classList.remove("wobble");
-  bp.classList.add("charged");
+  bp.classList.add("charged", "ready");
   bp.style.setProperty("--charge", "1");
   bp.style.setProperty("--tease-c", best >= 2 ? RARITY_COLOR[best] : "#ffffff");
   ($("#cm") as HTMLElement).style.width = "100%";
   sfx("charge", { level: 1 });
   ripStatus(best >= 3 ? "Whoa… this pack feels heavy" : best >= 2 ? "Something's glowing in there…" : "Ready!");
-  ripHint("Tap to rip it open!");
-  await new Promise<void>((res) => bp.addEventListener("pointerdown", () => res(), { once: true }));
+  ripHint("Swipe across the top to rip it open");
+  await swipeToTear(bp, st);
 
   // TEAR
   sample("tear");
@@ -591,7 +605,21 @@ async function ripPack(tierId: number, resumePackId?: number) {
   ripHint("");
   ripStatus("");
   await sleep(380);
+  lastPackId = packId;
   await revealCards(cards, tierId);
+}
+
+// Solana stamp add-on: loaded on demand after a pull; any failure leaves the game exactly as it was.
+let lastBuyTx: string | undefined;
+let lastPackId = 0;
+function addSolanaStamp(cards: Card[]) {
+  const info = {
+    mode: be.kind,
+    kubTx: lastBuyTx,
+    packId: lastPackId,
+    cards: cards.map((c) => ({ name: CARDS[c.cardId]?.name ?? `Card ${c.cardId}`, rarity: RARITY[c.rarity] ?? "", serial: c.serial, tokenId: c.tokenId })),
+  };
+  import("./solana-stamp").then((m) => m.mountStamp(stage(), info)).catch(() => {});
 }
 
 async function revealCards(cards: Card[], tierId: number) {
@@ -651,6 +679,67 @@ async function revealCards(cards: Card[], tierId: number) {
   sfx("xp");
   refreshStats(true);
   showSummary(cards, tierId);
+}
+
+/** Rip it like a real pack: drag a finger (or the mouse) across the top; the tear follows the finger. */
+function swipeToTear(bp: HTMLElement, area: HTMLElement): Promise<void> {
+  return new Promise<void>((res) => {
+    let x0 = -1, id = -1, lastStep = 0, done = false;
+    const setTear = (p: number) => bp.style.setProperty("--tear", String(p));
+    const down = (e: PointerEvent) => {
+      if (done) return;
+      x0 = e.clientX; id = e.pointerId; lastStep = 0;
+      try { area.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      bp.classList.add("tearing");
+      buzz(5);
+    };
+    const move = (e: PointerEvent) => {
+      if (done || x0 < 0 || e.pointerId !== id) return;
+      const r = bp.getBoundingClientRect();
+      const p = Math.max(0, Math.min(1, Math.abs(e.clientX - x0) / (r.width * 0.55)));
+      setTear(p);
+      const step = Math.floor(p * 8);
+      if (step > lastStep) {
+        lastStep = step;
+        sfx("tap", { level: 4 + step * 2 });
+        buzz(4);
+        burst(e.clientX, r.top + r.height * 0.19, { n: 6 + step, speed: 3 + step * 0.6, size: 2.4, life: 24 });
+      }
+      if (p >= 1) finish();
+    };
+    const up = (e: PointerEvent) => {
+      if (done || e.pointerId !== id) return;
+      x0 = -1;
+      bp.classList.remove("tearing");
+      setTear(0);
+    };
+    const finish = () => {
+      done = true;
+      area.removeEventListener("pointerdown", down);
+      area.removeEventListener("pointermove", move);
+      area.removeEventListener("pointerup", up);
+      area.removeEventListener("pointercancel", up);
+      bp.classList.remove("tearing");
+      res();
+    };
+    area.addEventListener("pointerdown", down);
+    area.addEventListener("pointermove", move);
+    area.addEventListener("pointerup", up);
+    area.addEventListener("pointercancel", up);
+  });
+}
+
+/** iPhone Safari ignores user-scalable=no: stop double-tap and pinch zoom so fast play never blows the screen up. */
+function noZoom() {
+  document.addEventListener("gesturestart", (e) => e.preventDefault());
+  document.addEventListener("dblclick", (e) => e.preventDefault());
+  // inside the rip everything answers on pointerdown, so a fast second tap there can safely drop the browser's zoom
+  let last = 0;
+  $("#rip").addEventListener("touchend", (e) => {
+    const now = Date.now();
+    if (now - last < 400 && !(e.target as HTMLElement).closest("button,a,input,[data-toggle]")) e.preventDefault();
+    last = now;
+  }, { passive: false });
 }
 
 /** Flip without relying on backface-visibility: turn edge-on, swap faces, turn back (works on every phone browser). */
@@ -735,6 +824,7 @@ function showSummary(cards: Card[], tierId: number) {
   };
   stage().querySelectorAll<HTMLElement>("[data-toggle]").forEach((b) => (b.onclick = () => { sfx("tap", { level: 4 }); buzz(5); toggle(Number(b.dataset.toggle)); }));
   renderActions();
+  try { addSolanaStamp(cards); } catch { /* add-on only */ }
   const finish = async () => { busy = false; refreshBalance(); };
 }
 
@@ -1064,12 +1154,10 @@ async function main() {
   initJuice();
   splash();
   wire();
+  noZoom();
   renderFeed();
-  const saved = localStorage.getItem("ff.mode");
+  // always open in Practice (a demo first); the game wallet is kept and is one tap away under the mode button
   setBackend(practice);
-  if (chainDeployed && saved === "game") {
-    connectGameWallet().then(setBackend).catch(() => {});
-  }
   pollFeed();
   initRewards();
   setInterval(() => { rewardBadge(); if ($("#tab-rewards").classList.contains("active")) renderRewards(); }, 30_000);
