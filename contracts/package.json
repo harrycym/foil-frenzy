@@ -1,0 +1,26 @@
+{
+  "name": "foil-frenzy-contracts",
+  "version": "1.0.0",
+  "description": "Foil Frenzy: on-chain pack-rip game contracts for KUB Chain",
+  "scripts": {
+    "fetch-entropy": "sh scripts/fetch-entropy.sh",
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "test:fork": "sh scripts/fork-test.sh",
+    "check": "hardhat run scripts/kub-compat-check.js",
+    "local": "sh scripts/local.sh",
+    "deploy:mainnet": "sh scripts/with-key.sh npx hardhat run scripts/deploy.js --network kubMainnet",
+    "local:stop": "pkill -u \"$USER\" -f 'hardhat node --hostname 127.0.0.1 --port 8545'; pkill -u \"$USER\" -f local-keeper.js; true"
+  },
+  "author": "",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.30.0"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.0.2"
+  },
+  "private": true
+}

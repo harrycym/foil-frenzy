@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0B0A1A" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="description" content="Foil Frenzy: rip card packs on KUB Chain. Fair draws, cards you own, instant sell-back." />
+    <meta property="og:title" content="Foil Frenzy" />
+    <meta property="og:description" content="Rip a pack. Chase the Mythic. Every card is drawn fairly and owned on KUB Chain." />
+    <link rel="icon" href="./cards/14-golden-mango-dragon.svg" type="image/svg+xml" />
+    <title>Foil Frenzy</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="top">
+        <div id="logo" class="logo"></div>
+        <button id="mode" class="pill mode"><i class="dot"></i><span id="mode-label">Practice</span><span class="caret">▾</span></button>
+        <button id="bal" class="pill bal"><i class="coin"></i><b id="bal-num">0.00</b><small id="bal-unit">KUB</small></button>
+        <button id="mute" class="icon-btn" aria-label="Sound">🔊</button>
+      </header>
+      <section class="player">
+        <div class="lvl"><small>LV</small><b id="lvl">1</b></div>
+        <div class="xpbar"><i id="xpfill"></i><span id="xptext">0 / 50 XP</span></div>
+        <div class="streak" title="Daily streak"><span class="flame">🔥</span><b id="streak">0</b></div>
+      </section>
+      <div class="ticker"><div id="ticker-track" class="ticker-track"></div></div>
+      <main>
+        <section id="tab-shop" class="tab active">
+          <div class="shop-head">
+            <h2>Pick a pack</h2>
+            <div id="cur-toggle" class="seg hidden"><button data-cur="KUB" class="on">KUB</button><button data-cur="USDT">USDT</button></div>
+          </div>
+          <div id="packs" class="packs"></div>
+          <p id="shop-note" class="note"></p>
+        </section>
+        <section id="tab-book" class="tab">
+          <div class="book-head">
+            <h2>Bangkok Bites</h2>
+            <div class="set-prog"><i id="set-fill"></i><span id="set-text">0 / 15</span></div>
+          </div>
+          <div id="book" class="book"></div>
+        </section>
+        <section id="tab-live" class="tab">
+          <h2>Big pulls, live</h2>
+          <p class="note">The best card from each of the last 20 packs ripped by anyone, read from the contract.</p>
+          <div id="feed" class="feed"></div>
+        </section>
+      </main>
+      <nav class="tabs">
+        <button data-tab="shop" class="on"><span>🎴</span>Shop</button>
+        <button data-tab="book"><span>📖</span>Book<i id="book-badge" class="badge hidden"></i></button>
+        <button data-tab="live"><span>⚡</span>Live</button>
+      </nav>
+    </div>
+
+    <div id="rip" class="rip hidden">
+      <div class="rip-bg"></div>
+      <div class="rip-top"><span id="rip-status" class="rip-status"></span><a id="rip-tx" class="rip-tx hidden" target="_blank" rel="noopener">on chain ✓</a></div>
+      <div id="rip-stage" class="rip-stage"></div>
+      <div id="rip-hint" class="rip-hint"></div>
+      <div id="rip-row" class="rip-row"></div>
+      <div id="rip-actions" class="rip-actions"></div>
+    </div>
+
+    <div id="splash" class="splash">
+      <div class="splash-glow"></div>
+      <div id="splash-logo" class="splash-logo"></div>
+      <div id="splash-cards" class="splash-cards"></div>
+      <p class="splash-tag">Rip packs. Chase the Mythic.<br />Every card drawn fairly and owned on KUB Chain.</p>
+      <button id="play" class="btn big glow">Tap to play</button>
+      <button id="play-kub" class="btn ghost">Play with real KUB</button>
+    </div>
+
+    <div id="sheet-wrap" class="sheet-wrap hidden"><div class="sheet-bg"></div><div id="sheet" class="sheet"></div></div>
+    <div id="toast" class="toast"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

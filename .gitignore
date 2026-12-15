@@ -1,0 +1,24 @@
+# secrets: never commit
+.env
+.env.*
+*.key
+*.pem
+# local tooling
+node_modules/
+.claude/
+.DS_Store
+# contracts build output
+contracts/artifacts/
+contracts/cache/
+contracts/typechain-types/
+contracts/coverage/
+contracts/coverage.json
+# Durian Entropy SDK is proprietary: download it locally, never publish it (see contracts/README.md)
+contracts/contracts/entropy/
+# web build output and proprietary vendor files (Durian SDK: fetched at build time, never published)
+web/dist/
+web/src/vendor/
+# raw screen recordings and the demo cut are large: kept out of git (the demo is published with the site)
+media/*.mp4
+media/*.webm
+media/*.mov
