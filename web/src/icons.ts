@@ -15,6 +15,13 @@ export const ICON = {
   link: svg(`<path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1 1"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1-1"/>`),
   coins: svg(`<ellipse cx="12" cy="7" rx="7" ry="3" fill="currentColor" fill-opacity=".3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>`),
   check: svg(`<path d="M5 12.5l4.2 4.2L19 7"/>`),
+  gift: svg(`<rect x="3.5" y="9" width="17" height="11.5" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M3 9h18M12 9v11.5"/><path d="M12 9c-1.5-3.8-5.8-4.6-6-2.2C5.8 9 10 9 12 9zM12 9c1.5-3.8 5.8-4.6 6-2.2.2 2.2-4 2.2-6 2.2z"/>`),
+  user: svg(`<circle cx="12" cy="8.5" r="4" fill="currentColor" fill-opacity=".25"/><path d="M4.5 20.5c.8-4 3.9-6.2 7.5-6.2s6.7 2.2 7.5 6.2"/>`),
+  plus: svg(`<path d="M12 5.5v13M5.5 12h13"/>`),
+  share: svg(`<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M5 12v6.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V12"/>`),
+  lock: svg(`<rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor" fill-opacity=".25"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>`),
+  arrow: svg(`<path d="M5 12h14M13 6l6 6-6 6"/>`),
+  trophy: svg(`<path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0z" fill="currentColor" fill-opacity=".25"/><path d="M7.5 6H4.5c0 3 1.4 4.5 3.3 4.7M16.5 6h3c0 3-1.4 4.5-3.3 4.7M12 13.5V17M8.5 20.5h7M10 17h4v3.5h-4z"/>`),
 };
 
 export type IconName = keyof typeof ICON;

@@ -72,7 +72,10 @@ export class PracticeBackend implements Backend {
   private save() { localStorage.setItem(KEY, JSON.stringify(this.s)); }
   private get kub() { return BigInt(this.s.kub); }
   private set kub(v: bigint) { this.s.kub = v.toString(); }
-  refill() { if (this.kub < P) { this.kub = START; this.save(); return true; } return false; }
+  /** Free top-up whenever play money is below what the player needs (default: the cheapest pack). */
+  /** Free play money from a practice reward (daily drop, free pack). */
+  gift(amount: bigint) { this.kub = this.kub + amount; this.save(); }
+  refill(need: bigint = P) { if (this.kub < need) { this.kub = START > need ? START : need; this.save(); return true; } return false; }
 
   async shop() { return { tiers: PRACTICE_TIERS, values: PRACTICE_VALUES, paused: false }; }
   async balance() { return { kub: this.kub, usdt: 0n }; }
@@ -80,7 +83,7 @@ export class PracticeBackend implements Backend {
 
   async buy(tier: number, _c: Currency, onState: OnState) {
     const t = PRACTICE_TIERS[tier];
-    if (this.kub < t.priceKub) throw new Error("Not enough practice coins. Tap the coin pile to refill.");
+    if (this.kub < t.priceKub) throw new Error("Not enough play money. Tap your balance for a free top-up.");
     onState("buying");
     await sleep(350);
     this.kub = this.kub - t.priceKub;

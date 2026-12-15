@@ -16,7 +16,7 @@
       <header class="top">
         <div id="logo" class="logo"></div>
         <button id="mode" class="pill mode"><i class="dot"></i><span id="mode-label">Practice</span><span class="caret">▾</span></button>
-        <button id="bal" class="pill bal"><i class="coin"></i><b id="bal-num">0.00</b><small id="bal-unit">KUB</small></button>
+        <button id="bal" class="pill bal"><i class="coin"></i><b id="bal-num">0.00</b><small id="bal-unit">KUB</small><i class="plus" data-ic="plus"></i></button>
         <button id="mute" class="icon-btn" aria-label="Sound"><span data-ic="sound"></span></button>
       </header>
       <section class="player">
@@ -33,6 +33,9 @@
           </div>
           <div id="packs" class="packs"></div>
           <p id="shop-note" class="note"></p>
+          <h2 class="live-h">Big pulls, live</h2>
+          <p class="note">The best card from each of the last 20 packs ripped by anyone, read from the contract.</p>
+          <div id="feed" class="feed"></div>
         </section>
         <section id="tab-show" class="tab">
           <h2>Showroom</h2>
@@ -48,17 +51,20 @@
           </div>
           <div id="book" class="book"></div>
         </section>
-        <section id="tab-live" class="tab">
-          <h2>Big pulls, live</h2>
-          <p class="note">The best card from each of the last 20 packs ripped by anyone, read from the contract.</p>
-          <div id="feed" class="feed"></div>
+        <section id="tab-rewards" class="tab">
+          <h2>Rewards</h2>
+          <div id="rewards"></div>
+        </section>
+        <section id="tab-account" class="tab">
+          <div id="account"></div>
         </section>
       </main>
       <nav class="tabs">
-        <button data-tab="shop" class="on"><span data-ic="shop"></span>Shop</button>
+        <button data-tab="shop" class="on"><span data-ic="shop"></span>Packs</button>
         <button data-tab="show"><span data-ic="showroom"></span>Showroom</button>
-        <button data-tab="book"><span data-ic="book"></span>Book<i id="book-badge" class="badge hidden"></i></button>
-        <button data-tab="live"><span data-ic="live"></span>Live</button>
+        <button data-tab="book"><span data-ic="book"></span>Collection<i id="book-badge" class="badge hidden"></i></button>
+        <button data-tab="rewards"><span data-ic="gift"></span>Rewards<i id="rw-badge" class="badge hidden"></i></button>
+        <button data-tab="account"><span data-ic="user"></span>Account</button>
       </nav>
     </div>
 
