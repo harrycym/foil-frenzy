@@ -1,6 +1,7 @@
 // Ways to sign: the game wallet (a key kept in this browser, no pop-ups) or a browser wallet (MetaMask, OKX, KUB Wallet's in-app browser...).
-import { BrowserProvider, Wallet, toBeHex, parseEther } from "ethers";
+import { BrowserProvider, Wallet, Interface, toBeHex, parseEther } from "ethers";
 import { ChainBackend, NETWORK, reader } from "./backend";
+import { ADDRESSES } from "../../contracts/lib/generated.js";
 
 const BURNER_KEY = "ff.gamewallet.v1";
 
@@ -66,5 +67,13 @@ export async function connectBrowserWallet() {
 /** Local test chain only: give an address test KUB (Hardhat's setBalance). */
 export async function localFaucet(address: string) {
   if (NETWORK !== "local") return;
-  await reader()!.provider.send("hardhat_setBalance", [address, toBeHex(parseEther("50"))]);
+  const provider = reader()!.provider;
+  await provider.send("hardhat_setBalance", [address, toBeHex(parseEther("50"))]);
+  // Test USDT too, so the pay-in-USDT path can be played locally (TestUSDT.mint is open on the dev chain).
+  const usdt = (ADDRESSES as Record<string, { usdt?: string }>).local?.usdt;
+  if (usdt) {
+    const data = new Interface(["function mint(address,uint256)"]).encodeFunctionData("mint", [address, 50_000_000n]);
+    const from = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"; // dev chain's unlocked account 0
+    await provider.send("eth_sendTransaction", [{ from, to: usdt, data }]).catch(() => {});
+  }
 }

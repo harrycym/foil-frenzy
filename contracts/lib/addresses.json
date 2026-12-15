@@ -6,6 +6,15 @@
     "usdt": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
     "deployBlock": 3,
     "deployTx": "0xccbd727036c5198b080616bcd3a5def096d2a2c237b9953586a4d21ee45fd904",
-    "deployedAt": "2026-12-15T05:38:16.618Z"
+    "deployedAt": "2026-12-15T05:46:23.297Z"
+  },
+  "mainnet": {
+    "chainId": 96,
+    "FoilPacks": "0x2501F0D05AE0696DF4A205F7a0e98eD6C3799f71",
+    "entropy": "0xa32236611eC11980B1F15760eB3432f7e25EFdC8",
+    "usdt": "0x21CdC3706B8C7B1836Df0E533Dd884069521350B",
+    "deployBlock": 37892821,
+    "deployTx": "0x5c917a2ecd1e533fd1d5dcc7012d8b2b557508373541792c68417be99668210f",
+    "deployedAt": "2026-12-15T06:48:00.328Z"
   }
 }

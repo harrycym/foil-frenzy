@@ -154,9 +154,10 @@ export class ChainBackend implements Backend {
   }
   async shop() {
     const s = await this.chain.shop();
-    const fee = (await this.chain.quote(0)).fee as bigint;
-    const tiers: Tier[] = s.tiers.map((t: any) => ({
-      id: t.id, cards: t.cards, priceKub: BigInt(t.priceKub), priceUsdt: BigInt(t.priceUsdt), fee,
+    // The fair-draw fee differs by pack size (more cards, more gas for the reveal), so quote each tier.
+    const fees: bigint[] = await Promise.all(s.tiers.map((t: any) => this.chain.quote(t.id).then((q: any) => BigInt(q.fee))));
+    const tiers: Tier[] = s.tiers.map((t: any, i: number) => ({
+      id: t.id, cards: t.cards, priceKub: BigInt(t.priceKub), priceUsdt: BigInt(t.priceUsdt), fee: fees[i],
       oddsBps: t.oddsBps, guaranteedRarity: t.guaranteedRarity, active: t.active,
     }));
     return { tiers, values: s.values.kub.map((v: bigint) => BigInt(v)), paused: s.paused };

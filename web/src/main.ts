@@ -158,7 +158,7 @@ function renderShop() {
           <button class="rip-btn" data-tier="${t.id}" ${paused ? "disabled" : ""}>Rip · ${priceOf(t)}</button>
           <button class="odds-btn" data-odds="${t.id}">odds</button>
         </div>
-        ${be.kind === "chain" && t.fee > 0n ? `<div class="fee">+ ~${fmtKub(t.fee * 2n, 3)} KUB fair-draw fee</div>` : ""}
+        ${be.kind === "chain" && t.fee > 0n ? `<div class="fee">+ ~${fmtKub(t.fee, 3)} KUB fair-draw fee</div>` : ""}
       </div></div>`;
   }).join("");
   $("#shop-note").innerHTML = be.kind === "practice"
@@ -317,7 +317,7 @@ async function showWallet() {
     <div class="addr">${a}</div>
     <div class="row"><button class="btn small" data-copy="${a}">Copy address</button>
       <span class="note">Balance: <b id="w-bal">${fmtKub(balKub, 4)} KUB${balUsdt > 0n ? ` · ${fmtUsdt(balUsdt)} USDT` : ""}</b></span></div>
-    ${NETWORK === "local" ? `<div class="row"><button class="btn small gold" data-faucet>Get test KUB</button></div>` : ""}
+    ${NETWORK === "local" ? `<div class="row"><button class="btn small gold" data-faucet>Get test KUB + USDT</button></div>` : ""}
     ${isGame ? `<p class="note">This wallet lives only in this browser. <a href="#" data-backup>Show backup key</a> to keep it safe; anyone with the key can spend it.</p>` : ""}
     <div class="row"><button class="btn small ghost" data-close>Done</button><a class="note" href="${reader()?.addressUrl(a) ?? "#"}" target="_blank" rel="noopener">View on KUB Scan</a></div>`);
   refreshBalance().then(() => { const el = document.getElementById("w-bal"); if (el) el.textContent = `${fmtKub(balKub, 4)} KUB${balUsdt > 0n ? ` · ${fmtUsdt(balUsdt)} USDT` : ""}`; });
@@ -569,10 +569,19 @@ function showSummary(cards: Card[], tierId: number) {
   ripHint("");
   ripStatus(`${cards.length} new cards! Keep or sell each one.`);
   stage().innerHTML = `<div class="summary">${cards.map((c, i) => `<div class="sum-item" style="--i:${i}" data-t="${c.tokenId}">${cardHTML(c.cardId, { serial: c.serial })}<button data-toggle="${c.tokenId}">Keep ✓</button></div>`).join("")}</div>`;
-  const total = () => cards.filter((c) => sell.has(c.tokenId)).reduce((a, c) => a + c.value, 0n);
+  // Cards bought with USDT pay back in USDT; sum each currency on its own.
+  const totalText = () => {
+    const picked = cards.filter((c) => sell.has(c.tokenId));
+    const kub = picked.filter((c) => c.currency !== 1).reduce((a, c) => a + c.value, 0n);
+    const usdt = picked.filter((c) => c.currency === 1).reduce((a, c) => a + c.value, 0n);
+    const parts = [];
+    if (usdt > 0n || (kub === 0n && picked.some((c) => c.currency === 1))) parts.push(`${fmtUsdt(usdt)} USDT`);
+    if (kub > 0n || !parts.length) parts.push(`${fmtKub(kub, 3)} ${unit}`);
+    return parts.join(" + ");
+  };
   const renderActions = () => {
     const n = sell.size;
-    ripActions(`${n ? `<button class="btn gold" id="do-sell">Sell ${n} · +${fmtKub(total(), 3)} ${unit}</button>` : `<button class="btn ghost small" id="sell-commons">Sell all Commons</button>`}
+    ripActions(`${n ? `<button class="btn gold" id="do-sell">Sell ${n} · +${totalText()}</button>` : `<button class="btn ghost small" id="sell-commons">Sell all Commons</button>`}
       <button class="btn glow" id="again">Rip another ▸</button>
       <button class="btn ghost small" id="done">Done</button>`);
     $("#again").onclick = async () => { await finish(); ripPack(tierId); };
