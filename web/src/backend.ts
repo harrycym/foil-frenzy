@@ -19,7 +19,7 @@ export interface Backend {
   kind: "practice" | "chain";
   label: string;
   address?: string;
-  shop(): Promise<{ tiers: Tier[]; values: bigint[]; paused: boolean }>;
+  shop(): Promise<{ tiers: Tier[]; values: bigint[]; usdtValues?: bigint[]; paused: boolean }>;
   balance(): Promise<Balance>;
   buy(tier: number, currency: Currency, onState: OnState): Promise<{ packId: number; txHash?: string }>;
   reveal(packId: number, onState: OnState): Promise<Card[]>;
@@ -160,7 +160,7 @@ export class ChainBackend implements Backend {
       id: t.id, cards: t.cards, priceKub: BigInt(t.priceKub), priceUsdt: BigInt(t.priceUsdt), fee: fees[i],
       oddsBps: t.oddsBps, guaranteedRarity: t.guaranteedRarity, active: t.active,
     }));
-    return { tiers, values: s.values.kub.map((v: bigint) => BigInt(v)), paused: s.paused };
+    return { tiers, values: s.values.kub.map((v: bigint) => BigInt(v)), usdtValues: s.values.usdt.map((v: bigint) => BigInt(v)), paused: s.paused };
   }
   async balance() {
     const [kub, usdt] = await Promise.all([

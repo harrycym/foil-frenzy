@@ -11,6 +11,8 @@ import {
   PracticeBackend, chainDeployed, reader, friendlyError, NETWORK, sleep,
 } from "./backend";
 import { connectGameWallet, connectBrowserWallet, hasBrowserWallet, gameWalletBackupKey, localFaucet } from "./wallet";
+import { ICON, type IconName } from "./icons";
+import { loadRates, kubToFiat, usdtToFiat, fiatText, rateLine, fiat, setFiat } from "./money";
 import { unlockAudio, sfx, voice, sample, setMuted, isMuted, preloadFiles } from "./fx/sound";
 import { initJuice, burst, confettiRain, coinsTo, shake, flash, buzz, rollNumber, floatText } from "./fx/juice";
 
@@ -19,6 +21,7 @@ const practice = new PracticeBackend();
 let be: Backend = practice;
 let tiers: Tier[] = [];
 let values: bigint[] = [];
+let usdtValues: bigint[] = [];
 let paused = false;
 let currency: Currency = "KUB";
 let stats: Stats = { packsOpened: 0, cardsSold: 0, xp: 0, streak: 0, bestStreak: 0, bestRarity: 0 };
@@ -33,6 +36,19 @@ const fmtKub = (v: bigint, d = 2) => {
 };
 const fmtUsdt = (v: bigint) => Number(formatUnits(v, 6)).toFixed(2);
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+// Money in the player's own currency (≈ ฿ / ≈ $ from a live market rate). Practice money is play money and says so.
+const toNum = (v: bigint, cur: number) => (cur === 1 ? Number(formatUnits(v, 6)) : Number(formatEther(v)));
+const fiatOf = (v: bigint, cur = 0) => (cur === 1 ? usdtToFiat(toNum(v, 1)) : kubToFiat(toNum(v, 0)));
+/** Chain or native amount: "0.20 KUB" / "0.10 USDT" / "0.20 play KUB". */
+function nativeText(v: bigint, cur = 0, d = 3) {
+  return cur === 1 ? `${fmtUsdt(v)} USDT` : `${fmtKub(v, d)} ${be.kind === "practice" ? "play KUB" : "KUB"}`;
+}
+/** Headline money: "≈฿2.83" (real), "฿2.83 play" (practice), or the native amount with no rate. */
+function moneyText(v: bigint, cur = 0) {
+  const f = fiatOf(v, cur);
+  if (f === null) return nativeText(v, cur);
+  return be.kind === "practice" ? `${fiatText(f)} play` : `≈${fiatText(f)}`;
+}
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 // ───────────────────────── rendering helpers ─────────────────────────
@@ -94,10 +110,14 @@ function levelUp(level: number) {
 let shownBal = 0;
 function renderBalance(animate = false) {
   const useUsdt = be.kind === "chain" && currency === "USDT";
-  const v = useUsdt ? Number(formatUnits(balUsdt, 6)) : Number(formatEther(balKub));
-  $("#bal-unit").textContent = useUsdt ? "USDT" : be.kind === "practice" ? "coins" : "KUB";
+  const raw = useUsdt ? balUsdt : balKub;
+  const f = fiatOf(raw, useUsdt ? 1 : 0);
+  const native = useUsdt ? Number(formatUnits(balUsdt, 6)) : Number(formatEther(balKub));
+  const v = f ?? native;
+  // with a rate: the number is local money and the small line says what it really is
+  $("#bal-unit").textContent = f === null ? (useUsdt ? "USDT" : be.kind === "practice" ? "play KUB" : "KUB") : be.kind === "practice" ? "play money" : `${useUsdt ? fmtUsdt(balUsdt) + " USDT" : fmtKub(balKub) + " KUB"}`;
   const el = $("#bal-num");
-  const fmt = (n: number) => (n >= 100 ? n.toFixed(0) : n.toFixed(2));
+  const fmt = (n: number) => (f === null ? (n >= 100 ? n.toFixed(0) : n.toFixed(2)) : (be.kind === "chain" ? "≈" : "") + fiatText(n));
   if (animate) {
     rollNumber(el, shownBal, v, fmt);
     $("#bal").classList.remove("bump");
@@ -129,7 +149,8 @@ async function refreshCards() {
 async function loadShop() {
   try {
     const s = await be.shop();
-    tiers = s.tiers; values = s.values; paused = s.paused;
+    tiers = s.tiers; values = s.values; usdtValues = s.usdtValues ?? []; paused = s.paused;
+    renderShowroom();
   } catch (e) {
     toast("Couldn't reach the shop. Retrying…", true);
     setTimeout(loadShop, 8000);
@@ -139,8 +160,12 @@ async function loadShop() {
 }
 
 function priceOf(t: Tier) {
-  if (be.kind === "chain" && currency === "USDT") return `${fmtUsdt(t.priceUsdt)} USDT`;
-  return `${fmtKub(t.priceKub)} ${be.kind === "practice" ? "coins" : "KUB"}`;
+  return be.kind === "chain" && currency === "USDT" ? moneyText(t.priceUsdt, 1) : moneyText(t.priceKub);
+}
+/** What a card of each rarity sells back for, in the currency this pack is paid in. */
+function valueOf(r: number) {
+  const useUsdt = be.kind === "chain" && currency === "USDT";
+  return useUsdt ? (usdtValues[r] !== undefined ? moneyText(usdtValues[r], 1) : "") : values[r] !== undefined ? moneyText(values[r]) : "";
 }
 
 function renderShop() {
@@ -158,26 +183,75 @@ function renderShop() {
           <button class="rip-btn" data-tier="${t.id}" ${paused ? "disabled" : ""}>Rip · ${priceOf(t)}</button>
           <button class="odds-btn" data-odds="${t.id}">odds</button>
         </div>
-        ${be.kind === "chain" && t.fee > 0n ? `<div class="fee">+ ~${fmtKub(t.fee, 3)} KUB fair-draw fee</div>` : ""}
+        <div class="fee">${be.kind === "chain"
+          ? `${currency === "USDT" ? `${fmtUsdt(t.priceUsdt)} USDT` : `${fmtKub(t.priceKub)} KUB`}${t.fee > 0n ? ` + ~${fmtKub(t.fee, 3)} KUB fair-draw fee` : ""}`
+          : `Play money · the real pack is ${fmtKub(t.priceKub)} KUB`}</div>
+        <div class="mythic-line">Mythic sells back for <b>${valueOf(4)}</b> · <a href="#" data-values="${t.id}">all values</a></div>
       </div></div>`;
   }).join("");
-  $("#shop-note").innerHTML = be.kind === "practice"
-    ? `Practice packs use free coins and stay in this browser. ${chainDeployed ? "Tap <b>Practice ▾</b> to rip real packs on KUB Chain." : ""}`
-    : `Real packs: each rip is a KUB Chain transaction and every card is yours to keep or sell back at once.${paused ? " <b>The shop is paused for a moment.</b>" : ""}`;
+  $("#shop-note").innerHTML = (rateLine() ? `<span class="rate">${rateLine()}. <a href="#" data-fiat>Show in ${fiat === "THB" ? "$" : "฿"}</a></span><br/>` : "") + (be.kind === "practice"
+    ? `Practice packs use free play money and stay in this browser. ${chainDeployed ? "Tap <b>Practice ▾</b> to rip real packs on KUB Chain." : ""}`
+    : `Real packs: each rip is a KUB Chain transaction and every card is yours to keep or sell back at once.${paused ? " <b>The shop is paused for a moment.</b>" : ""}`);
 }
 
 function showOdds(tierId: number) {
   const t = tiers.find((x) => x.id === tierId)!;
   const total = t.oddsBps.reduce((a, b) => a + b, 0) || 1;
   const chain = reader();
-  const rows = RARITY.map((r, i) => `<tr><td><span style="color:${RARITY_COLOR[i]}">◆</span> ${r}</td><td>${((t.oddsBps[i] / total) * 100).toFixed(t.oddsBps[i] < 100 ? 2 : 1)}%</td><td>${values[i] !== undefined ? `sells for ${fmtKub(values[i], 3)}` : ""}</td></tr>`).join("");
+  const rows = RARITY.map((r, i) => `<tr><td><span style="color:${RARITY_COLOR[i]}">◆</span> ${r}</td><td>${((t.oddsBps[i] / total) * 100).toFixed(t.oddsBps[i] < 100 ? 2 : 1)}%</td><td>${valueOf(i) ? `sells back for <b>${valueOf(i)}</b>` : ""}</td></tr>`).join("");
   openSheet(`<h3>${TIER_INFO[tierId]?.name ?? "Pack"} odds</h3>
-    <p class="note">Chance for each card in the pack.${t.guaranteedRarity >= 2 ? " The last card is always Epic or better." : ""}</p>
+    <p class="note">Chance for each card in the pack, and what a card of that rarity sells back for at once.${t.guaranteedRarity >= 2 ? " The last card is always Epic or better." : ""}</p>
     <table class="odds">${rows}</table>
     <p class="note">${be.kind === "chain" || chain
       ? `These numbers are read live from the game's contract. Each pack's cards are drawn on chain from a fair random number that is sealed before it can be seen${chain ? ` · <a href="${chain.addressUrl(chain.addresses.FoilPacks) ?? "#"}" target="_blank" rel="noopener">see the contract</a>` : ""}.`
       : "Practice packs use the same odds as the real ones."}</p>
     <button class="btn small" data-close>Got it</button>`);
+}
+
+// ───────────────────────── showroom ─────────────────────────
+/** Chance that one card from a Night Market pack is this exact card (its rarity's odds shared by the cards of that rarity). */
+function oneIn(cardId: number) {
+  const t = tiers.find((x) => x.id === 1) ?? tiers[0];
+  if (!t) return "";
+  const r = CARDS[cardId].rarity;
+  const total = t.oddsBps.reduce((a, b) => a + b, 0) || 1;
+  const p = t.oddsBps[r] / total / CARDS.filter((c) => c.rarity === r).length;
+  return p > 0 ? `1 in ${Math.round(1 / p).toLocaleString()} cards` : "";
+}
+function renderShowroom() {
+  const owned = (id: number) => myCards.filter((c) => c.cardId === id).length;
+  const hero = 14;
+  const hn = owned(hero);
+  $("#show-hero").innerHTML = `<div class="hero-card" data-show="${hero}">${cardHTML(hero, { w: "min(46vw, 200px)" })}</div>
+    <div class="hero-info"><small style="color:${RARITY_COLOR[4]}">MYTHIC · THE CHASE CARD</small>
+      <h3>${CARDS[hero].name}</h3>
+      <p class="note">${oneIn(hero)}</p>
+      ${valueOf(4) ? `<div class="hero-val"><small>Sells back for</small><b>${valueOf(4)}</b>${be.kind === "chain" && values[4] !== undefined ? `<small>${nativeText(values[4])}, paid at once by the contract</small>` : ""}</div>` : ""}
+      <span class="own ${hn ? "yes" : ""}">${hn ? `${ICON.check} You own ${hn}` : "Not found yet"}</span></div>`;
+  // best pulls: the rarest recent pulls from anyone, then your own best
+  const best = [...feed].filter((p) => p.rarity >= 2).sort((a, b) => b.rarity - a.rarity || b.time - a.time).slice(0, 8);
+  const mine = [...myCards].sort((a, b) => b.rarity - a.rarity).filter((c) => c.rarity >= 1).slice(0, 6);
+  $("#show-best").innerHTML = (best.length ? `<div class="show-sec">Best pulls, live</div><div class="show-strip">${best.map((p) => `<div class="show-item" data-show="${p.cardId}">${cardHTML(p.cardId, { serial: p.serial, w: "112px" })}<small>${short(p.player)}</small></div>`).join("")}</div>` : "")
+    + (mine.length ? `<div class="show-sec">Your best</div><div class="show-strip">${mine.map((c) => `<div class="show-item" data-show="${c.cardId}">${cardHTML(c.cardId, { serial: c.serial, w: "112px" })}<small>${RARITY[c.rarity]}</small></div>`).join("")}</div>` : "");
+  let rows = "";
+  for (let r = 4; r >= 0; r--) {
+    const defs = CARDS.filter((c) => c.rarity === r && !(r === 4 && c.id === hero));
+    if (!defs.length) continue;
+    rows += `<div class="show-sec" style="color:${RARITY_COLOR[r]}">${RARITY[r]}${valueOf(r) ? `<span>sells back for ${valueOf(r)}</span>` : ""}</div>
+      <div class="show-strip">${defs.map((d) => { const n = owned(d.id); return `<div class="show-item" data-show="${d.id}">${cardHTML(d.id, { w: "128px" })}<small class="${n ? "yes" : ""}">${n ? `${ICON.check} owned${n > 1 ? ` ×${n}` : ""}` : "not found yet"}</small></div>`; }).join("")}</div>`;
+  }
+  $("#show-rows").innerHTML = rows;
+}
+function showShowcase(cardId: number) {
+  if (myCards.some((c) => c.cardId === cardId)) { showCard(cardId); return; }
+  const def = CARDS[cardId];
+  sfx("flip");
+  openSheet(`<div class="big-card">${cardHTML(cardId)}</div>
+    <h3 style="text-align:center">${def.name}</h3>
+    <p class="note" style="text-align:center"><b style="color:${RARITY_COLOR[def.rarity]}">${RARITY[def.rarity]}</b> · ${oneIn(cardId)}</p>
+    <p class="note" style="text-align:center">“${esc(def.flavour)}”</p>
+    ${valueOf(def.rarity) ? `<p class="note" style="text-align:center">Sells back for <b>${valueOf(def.rarity)}</b> the moment you pull it.</p>` : ""}
+    <div class="row"><button class="btn small" data-close data-goshop>Rip a pack</button><button class="btn small ghost" data-close>Close</button></div>`);
 }
 
 // ───────────────────────── book ─────────────────────────
@@ -193,6 +267,7 @@ function renderBook() {
     }
   }
   $("#book").innerHTML = html;
+  renderShowroom();
   const n = own.size;
   $("#set-fill").style.width = `${(n / 15) * 100}%`;
   $("#set-text").textContent = n === 15 ? "Set complete!" : `${n} / 15`;
@@ -209,12 +284,11 @@ function showCard(cardId: number) {
     return;
   }
   sfx("flip");
-  const unit = be.kind === "practice" ? "coins" : "KUB";
   openSheet(`<div class="big-card">${cardHTML(cardId, { serial: copies[0].serial })}</div>
     <h3 style="text-align:center">${def.name}</h3>
     <p class="note" style="text-align:center">“${esc(def.flavour)}”</p>
     <div class="copies">${copies.map((c) => `<div class="copy"><span>#${c.serial}${be.kind === "chain" ? ` <small class="note">token ${c.tokenId}</small>` : ""}</span>
-      <button class="btn small gold" data-sell-one="${c.tokenId}">Sell +${c.currency === 1 ? fmtUsdt(c.value) + " USDT" : fmtKub(c.value, 3) + " " + unit}</button></div>`).join("")}</div>
+      <button class="btn small gold" data-sell-one="${c.tokenId}">Sell +${moneyText(c.value, c.currency)}</button></div>`).join("")}</div>
     <div class="row"><button class="btn small ghost" data-close>Close</button></div>`);
 }
 
@@ -228,7 +302,7 @@ async function sellCards(ids: number[], from?: { x: number; y: number }) {
     sample("coins");
     sfx("sell");
     buzz([15, 30, 15, 30, 15]);
-    floatText(p.x, p.y - 40, `+${r.usdt > 0n ? fmtUsdt(r.usdt) + " USDT" : fmtKub(r.kub, 3)}`, "#FFC53D");
+    floatText(p.x, p.y - 40, `+${r.usdt > 0n ? moneyText(r.usdt, 1) : moneyText(r.kub)}`, "#FFC53D");
     setTimeout(() => refreshBalance(true), 650);
     myCards = myCards.filter((c) => !ids.includes(c.tokenId));
     renderBook();
@@ -253,13 +327,13 @@ function renderFeed() {
     : `<p class="note">${chainDeployed ? "No packs ripped yet. Be the first!" : "Live pulls from KUB Chain show up here once the shop opens."}</p>`;
   const hot = list.filter((p) => p.rarity >= 1).slice(0, 8);
   $("#ticker-track").innerHTML = hot.length
-    ? hot.map((p) => `<span>⚡ ${short(p.player)} pulled <b style="color:${RARITY_COLOR[p.rarity]}">${CARDS[p.cardId].name}</b> #${p.serial}</span>`).join("")
-    : `<span>🎴 Rip a pack · chase the <b style="color:#FF3D8B">Golden Mango Dragon</b> · 1 in a thousand cards</span><span>🔥 Rip every day to grow your streak</span><span>💰 Sell any card back at once</span>`;
+    ? hot.map((p) => `<span>${ICON.live} ${short(p.player)} pulled <b style="color:${RARITY_COLOR[p.rarity]}">${CARDS[p.cardId].name}</b> #${p.serial}</span>`).join("")
+    : `<span>${ICON.shop} Rip a pack · chase the <b style="color:#FF3D8B">Golden Mango Dragon</b> · 1 in a thousand cards</span><span>${ICON.flame} Rip every day to grow your streak</span><span>${ICON.coins} Sell any card back at once</span>`;
 }
 async function pollFeed() {
   const chain = reader();
   if (chain && document.visibilityState === "visible") {
-    try { feed = await chain.recentPulls(); renderFeed(); } catch { /* the public RPC is busy: next time */ }
+    try { feed = await chain.recentPulls(); renderFeed(); renderShowroom(); } catch { /* the public RPC is busy: next time */ }
   }
   setTimeout(pollFeed, 15000); // never faster than every 15 s (the public RPC bans fast pollers)
 }
@@ -284,9 +358,9 @@ function setBackend(b: Backend) {
 function showModes() {
   const can = chainDeployed;
   openSheet(`<h3>How do you want to play?</h3>
-    <button class="opt ${be.kind === "practice" ? "on" : ""}" data-mode="practice"><span class="ic">🎮</span><span><b>Practice packs</b><small>Free coins, no wallet. Same odds and the same rip. Cards stay in this browser.</small></span></button>
-    <button class="opt ${be.label === "Game wallet" ? "on" : ""}" data-mode="game" ${can ? "" : "disabled"}><span class="ic">⚡</span><span><b>Game wallet</b><small>${can ? "A wallet kept in this browser: top it up once with a little KUB, then every rip is one tap with no pop-ups." : "Opens soon."}</small></span></button>
-    <button class="opt ${be.label === "Wallet" ? "on" : ""}" data-mode="browser" ${can ? "" : "disabled"}><span class="ic">🦊</span><span><b>Connect a wallet</b><small>${can ? (hasBrowserWallet() ? "MetaMask, OKX, Rabby, or KUB Wallet's in-app browser. You confirm each rip." : "Open this page inside your wallet app's browser (KUB Wallet, MetaMask, OKX) to use it.") : "Opens soon."}</small></span></button>
+    <button class="opt ${be.kind === "practice" ? "on" : ""}" data-mode="practice"><span class="ic">${ICON.practice}</span><span><b>Practice packs</b><small>Free coins, no wallet. Same odds and the same rip. Cards stay in this browser.</small></span></button>
+    <button class="opt ${be.label === "Game wallet" ? "on" : ""}" data-mode="game" ${can ? "" : "disabled"}><span class="ic">${ICON.wallet}</span><span><b>Game wallet</b><small>${can ? "A wallet kept in this browser: top it up once with a little KUB, then every rip is one tap with no pop-ups." : "Opens soon."}</small></span></button>
+    <button class="opt ${be.label === "Wallet" ? "on" : ""}" data-mode="browser" ${can ? "" : "disabled"}><span class="ic">${ICON.link}</span><span><b>Connect a wallet</b><small>${can ? (hasBrowserWallet() ? "MetaMask, OKX, Rabby, or KUB Wallet's in-app browser. You confirm each rip." : "Open this page inside your wallet app's browser (KUB Wallet, MetaMask, OKX) to use it.") : "Opens soon."}</small></span></button>
     <p class="note">${can ? `Network: ${NETWORK === "mainnet" ? "KUB Mainnet" : "local test chain"}.` : ""}</p>`);
 }
 
@@ -359,9 +433,11 @@ async function ripPack(tierId: number, resumePackId?: number) {
   if (!t) return;
   // pre-checks before anything moves
   if (!resumePackId) {
+    const short = () => (currency === "KUB" ? balKub < t.priceKub + t.fee * 2n : (balUsdt < t.priceUsdt || balKub < t.fee * 2n));
     if (be.kind === "practice") {
       if (balKub < t.priceKub) { sfx("error"); practice.refill(); refreshBalance(true); toast("Out of coins: refilled for free!"); return; }
-    } else if (currency === "KUB" ? balKub < t.priceKub + t.fee * 2n : (balUsdt < t.priceUsdt || balKub < t.fee * 2n)) {
+    } else if (short() && (await refreshBalance(), short())) {
+      // re-read the balance first: a wallet topped up seconds ago shouldn't be told it's empty
       sfx("error");
       toast(currency === "KUB" ? "Not enough KUB: top up your wallet." : "Need USDT for the pack and a little KUB for the fee.", true);
       showWallet();
@@ -563,20 +639,21 @@ function celebrate(c: Card, el: HTMLElement) {
 
 function showSummary(cards: Card[], tierId: number) {
   const sell = new Set<number>();
-  const unit = be.kind === "practice" ? "coins" : "KUB";
-  const valText = (c: Card) => (c.currency === 1 ? `${fmtUsdt(c.value)} USDT` : `${fmtKub(c.value, 3)}`);
+  const valText = (c: Card) => moneyText(c.value, c.currency);
   $("#rip-row").innerHTML = "";
   ripHint("");
   ripStatus(`${cards.length} new cards! Keep or sell each one.`);
-  stage().innerHTML = `<div class="summary">${cards.map((c, i) => `<div class="sum-item" style="--i:${i}" data-t="${c.tokenId}">${cardHTML(c.cardId, { serial: c.serial })}<button data-toggle="${c.tokenId}">Keep ✓</button></div>`).join("")}</div>`;
+  stage().innerHTML = `<div class="summary">${cards.map((c, i) => `<div class="sum-item" style="--i:${i}" data-t="${c.tokenId}">${cardHTML(c.cardId, { serial: c.serial })}<button data-toggle="${c.tokenId}">Keep ${ICON.check}</button></div>`).join("")}</div>`;
   // Cards bought with USDT pay back in USDT; sum each currency on its own.
   const totalText = () => {
     const picked = cards.filter((c) => sell.has(c.tokenId));
     const kub = picked.filter((c) => c.currency !== 1).reduce((a, c) => a + c.value, 0n);
     const usdt = picked.filter((c) => c.currency === 1).reduce((a, c) => a + c.value, 0n);
+    const fk = fiatOf(kub, 0), fu = fiatOf(usdt, 1);
+    if (fk !== null && fu !== null) return be.kind === "practice" ? `${fiatText(fk + fu)} play` : `≈${fiatText(fk + fu)}`;
     const parts = [];
-    if (usdt > 0n || (kub === 0n && picked.some((c) => c.currency === 1))) parts.push(`${fmtUsdt(usdt)} USDT`);
-    if (kub > 0n || !parts.length) parts.push(`${fmtKub(kub, 3)} ${unit}`);
+    if (usdt > 0n || (kub === 0n && picked.some((c) => c.currency === 1))) parts.push(nativeText(usdt, 1));
+    if (kub > 0n || !parts.length) parts.push(nativeText(kub));
     return parts.join(" + ");
   };
   const renderActions = () => {
@@ -611,7 +688,7 @@ function showSummary(cards: Card[], tierId: number) {
     const c = cards.find((x) => x.tokenId === id)!;
     item?.classList.toggle("sell", want);
     const b = item?.querySelector("button");
-    if (b) b.textContent = want ? `Sell +${valText(c)}` : "Keep ✓";
+    if (b) b.innerHTML = want ? `Sell +${valText(c)}` : `Keep ${ICON.check}`;
     renderActions();
   };
   stage().querySelectorAll<HTMLElement>("[data-toggle]").forEach((b) => (b.onclick = () => { sfx("tap", { level: 4 }); buzz(5); toggle(Number(b.dataset.toggle)); }));
@@ -636,8 +713,9 @@ function switchTab(name: string) {
 
 function wire() {
   document.addEventListener("pointerdown", () => unlockAudio(), { once: false, capture: true });
-  $("#mute").onclick = () => { setMuted(!isMuted()); $("#mute").textContent = isMuted() ? "🔇" : "🔊"; };
-  $("#mute").textContent = isMuted() ? "🔇" : "🔊";
+  $("#mute").onclick = () => { setMuted(!isMuted()); $("#mute").innerHTML = isMuted() ? ICON.mute : ICON.sound; };
+  $("#mute").innerHTML = isMuted() ? ICON.mute : ICON.sound;
+  document.querySelectorAll<HTMLElement>("[data-ic]").forEach((el) => (el.innerHTML = ICON[el.dataset.ic as IconName] ?? ""));
   $("#mode").onclick = () => { sfx("tap", { level: 3 }); showModes(); };
   $("#bal").onclick = () => { sfx("tap", { level: 5 }); showWallet(); };
   document.querySelectorAll<HTMLElement>(".tabs button").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab!)));
@@ -653,10 +731,23 @@ function wire() {
     const t = e.target as HTMLElement;
     const rip = t.closest<HTMLElement>("[data-tier]");
     if (rip) { unlockAudio(); ripPack(Number(rip.dataset.tier)); return; }
+    const vals = t.closest<HTMLElement>("[data-values]");
+    if (vals) { e.preventDefault(); sfx("tap", { level: 3 }); showOdds(Number(vals.dataset.values)); return; }
     const odds = t.closest<HTMLElement>("[data-odds]");
     if (odds) { sfx("tap", { level: 3 }); showOdds(Number(odds.dataset.odds)); return; }
     const tile = t.closest<HTMLElement>(".pack-tile");
     if (tile) { sfx("shake"); tile.querySelector(".pack-art")?.animate([{ transform: "rotate(0)" }, { transform: "rotate(-8deg)" }, { transform: "rotate(8deg)" }, { transform: "rotate(0)" }], { duration: 300 }); }
+  };
+  $("#tab-show").onclick = (e) => {
+    const c = (e.target as HTMLElement).closest<HTMLElement>("[data-show]");
+    if (c) showShowcase(Number(c.dataset.show));
+  };
+  $("#shop-note").onclick = (e) => {
+    if (!(e.target as HTMLElement).closest("[data-fiat]")) return;
+    e.preventDefault();
+    setFiat(fiat === "THB" ? "USD" : "THB");
+    sfx("tap", { level: 6 });
+    renderShop(); renderBalance(); renderShowroom();
   };
   $("#book").onclick = (e) => {
     const c = (e.target as HTMLElement).closest<HTMLElement>("[data-book]");
@@ -665,6 +756,7 @@ function wire() {
   $(".sheet-bg").onclick = closeSheet;
   $("#sheet").onclick = async (e) => {
     const t = e.target as HTMLElement;
+    if (t.closest("[data-goshop]")) switchTab("shop");
     if (t.closest("[data-close]")) { closeSheet(); return; }
     const m = t.closest<HTMLElement>("[data-mode]");
     if (m) { sfx("tap", { level: 8 }); chooseMode(m.dataset.mode!); return; }
@@ -709,5 +801,8 @@ async function main() {
     connectGameWallet().then(setBackend).catch(() => {});
   }
   pollFeed();
+  const rates = () => loadRates().then((ok) => { if (ok) { renderShop(); renderBalance(); renderShowroom(); } });
+  rates();
+  setInterval(rates, 10 * 60_000);
 }
 main();

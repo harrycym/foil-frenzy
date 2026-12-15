@@ -17,12 +17,12 @@
         <div id="logo" class="logo"></div>
         <button id="mode" class="pill mode"><i class="dot"></i><span id="mode-label">Practice</span><span class="caret">▾</span></button>
         <button id="bal" class="pill bal"><i class="coin"></i><b id="bal-num">0.00</b><small id="bal-unit">KUB</small></button>
-        <button id="mute" class="icon-btn" aria-label="Sound">🔊</button>
+        <button id="mute" class="icon-btn" aria-label="Sound"><span data-ic="sound"></span></button>
       </header>
       <section class="player">
         <div class="lvl"><small>LV</small><b id="lvl">1</b></div>
         <div class="xpbar"><i id="xpfill"></i><span id="xptext">0 / 50 XP</span></div>
-        <div class="streak" title="Daily streak"><span class="flame">🔥</span><b id="streak">0</b></div>
+        <div class="streak" title="Daily streak"><span class="flame" data-ic="flame"></span><b id="streak">0</b></div>
       </section>
       <div class="ticker"><div id="ticker-track" class="ticker-track"></div></div>
       <main>
@@ -33,6 +33,13 @@
           </div>
           <div id="packs" class="packs"></div>
           <p id="shop-note" class="note"></p>
+        </section>
+        <section id="tab-show" class="tab">
+          <h2>Showroom</h2>
+          <p class="note">Every card in Bangkok Bites, up close. Tap one to see what it sells back for.</p>
+          <div id="show-hero" class="show-hero"></div>
+          <div id="show-best"></div>
+          <div id="show-rows"></div>
         </section>
         <section id="tab-book" class="tab">
           <div class="book-head">
@@ -48,15 +55,16 @@
         </section>
       </main>
       <nav class="tabs">
-        <button data-tab="shop" class="on"><span>🎴</span>Shop</button>
-        <button data-tab="book"><span>📖</span>Book<i id="book-badge" class="badge hidden"></i></button>
-        <button data-tab="live"><span>⚡</span>Live</button>
+        <button data-tab="shop" class="on"><span data-ic="shop"></span>Shop</button>
+        <button data-tab="show"><span data-ic="showroom"></span>Showroom</button>
+        <button data-tab="book"><span data-ic="book"></span>Book<i id="book-badge" class="badge hidden"></i></button>
+        <button data-tab="live"><span data-ic="live"></span>Live</button>
       </nav>
     </div>
 
     <div id="rip" class="rip hidden">
       <div class="rip-bg"></div>
-      <div class="rip-top"><span id="rip-status" class="rip-status"></span><a id="rip-tx" class="rip-tx hidden" target="_blank" rel="noopener">on chain ✓</a></div>
+      <div class="rip-top"><span id="rip-status" class="rip-status"></span><a id="rip-tx" class="rip-tx hidden" target="_blank" rel="noopener">on chain</a></div>
       <div id="rip-stage" class="rip-stage"></div>
       <div id="rip-hint" class="rip-hint"></div>
       <div id="rip-row" class="rip-row"></div>

@@ -1,3 +1,5 @@
+/* the game font has no Thai baht sign (it falls back to a plain-looking "B"): take just that one character from a system font */
+@font-face { font-family: "BahtSign"; src: local("Thonburi"), local("Noto Sans Thai"), local("Leelawadee UI"), local("Tahoma"), local("Arial"), local("Helvetica Neue"), local("Roboto"); unicode-range: U+0E3F; font-weight: 100 900; }
 :root {
   --bg0: #0B0A1A; --bg1: #1A1240; --ink: #F4F1FF; --dim: #A49CC8; --line: #2E2463;
   --pink: #FF3D8B; --chilli: #FF7A1A; --gold: #FFC53D;
@@ -9,7 +11,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; }
 body {
-  font-family: "Fredoka Variable", "Fredoka", system-ui, sans-serif; color: var(--ink);
+  font-family: "BahtSign", "Fredoka Variable", "Fredoka", system-ui, sans-serif; color: var(--ink);
   background: radial-gradient(120% 80% at 50% 0%, var(--bg1), var(--bg0) 70%) fixed, var(--bg0);
   overscroll-behavior: none; user-select: none; -webkit-user-select: none; touch-action: manipulation;
 }
@@ -82,7 +84,8 @@ main { padding: 4px 14px; flex: 1; }
 
 .tabs { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 480px; display: flex; padding: 8px 10px calc(8px + var(--safe-b)); background: linear-gradient(transparent, var(--bg0) 30%); z-index: 6; }
 .tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; font-size: 12px; font-weight: 600; color: var(--dim); padding: 6px 0; border-radius: 16px; position: relative; }
-.tabs button span { font-size: 22px; line-height: 1.1; filter: grayscale(0.7); }
+.tabs button span { display: block; width: 24px; height: 24px; margin: 0 auto 1px; color: #8f86c9; }
+.tabs button.on span { color: #FFC53D; }
 .tabs button.on { color: var(--ink); background: #1d1645; }
 .tabs button.on span { filter: none; }
 .badge { position: absolute; top: 2px; right: 28%; min-width: 18px; height: 18px; border-radius: 9px; background: var(--pink); font-size: 11px; font-style: normal; line-height: 18px; padding: 0 5px; animation: pop 0.6s; }
@@ -228,7 +231,7 @@ main { padding: 4px 14px; flex: 1; }
 .sheet .opt { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 12px; margin: 8px 0; border-radius: 18px; background: #1d1645; border: 2px solid var(--line); }
 .sheet .opt.on { border-color: var(--pink); box-shadow: 0 0 16px #ff3d8b44; }
 .sheet .opt[disabled] { opacity: 0.45; }
-.sheet .opt .ic { font-size: 26px; width: 40px; text-align: center; flex: none; }
+.sheet .opt .ic { width: 40px; height: 40px; padding: 7px; border-radius: 12px; background: #2a1f63; color: #FFC53D; flex: none; display: grid; place-items: center; }
 .sheet .opt b { display: block; font-size: 16px; }
 .sheet .opt small { color: var(--dim); font-size: 12.5px; line-height: 1.35; display: block; }
 .addr { font-family: ui-monospace, monospace; font-size: 12.5px; word-break: break-all; background: #0d0920; padding: 10px; border-radius: 12px; border: 1px solid var(--line); }
@@ -258,3 +261,42 @@ main { padding: 4px 14px; flex: 1; }
 @keyframes shkl { 10% { transform: translate(-10px, 5px) rotate(-1deg); } 30% { transform: translate(10px, -6px) rotate(1deg); } 50% { transform: translate(-8px, 3px); } 70% { transform: translate(6px, -2px); } 90% { transform: translate(-3px, 1px); } }
 @media (min-width: 700px) { .tabs { bottom: 10px; border-radius: 22px; } }
 @keyframes lvburst { 0% { transform: scale(0.2); opacity: 0; } 20% { transform: scale(1.25); opacity: 1; } 35% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-20px); } }
+
+/* drawn icons */
+.ic-svg { width: 100%; height: 100%; display: block; }
+.icon-btn { display: grid; place-items: center; color: #d9d3ff; padding: 7px; }
+.icon-btn span, .flame { display: inline-block; width: 18px; height: 18px; }
+.flame { color: #FF7A1A; vertical-align: -3px; }
+.streak:not(.hot) .flame { color: #6d6599; }
+.ticker-track span .ic-svg { display: inline-block; width: 15px; height: 15px; vertical-align: -3px; margin-right: 3px; color: #FFC53D; }
+.sum-item button .ic-svg { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
+
+/* showroom */
+.show-hero { display: flex; gap: 14px; align-items: center; margin: 10px 0 6px; padding: 14px; border-radius: 22px;
+  background: radial-gradient(120% 90% at 20% 30%, #3a1d5e 0%, #1a1240 60%); border: 1.5px solid #4b2f86; box-shadow: 0 0 40px #ff3d8b22 inset; }
+.hero-card { flex: none; filter: drop-shadow(0 10px 24px #ff3d8b55); animation: herofloat 4s ease-in-out infinite; }
+@keyframes herofloat { 50% { transform: translateY(-6px) rotate(-1.5deg); } }
+.hero-info { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.hero-info small { font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+.hero-info h3 { margin: 0; font-size: 20px; line-height: 1.1; }
+.hero-info .note { margin: 0; }
+.hero-val { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 14px; background: #120d2e; border: 1.5px solid #5a4a12; margin: 4px 0; }
+.hero-val small { color: var(--dim); font-weight: 500; letter-spacing: 0; }
+.hero-val b { font-size: 24px; color: #FFC53D; line-height: 1.15; }
+.own { font-size: 12px; font-weight: 700; color: var(--dim); }
+.own.yes, .show-item small.yes { color: #4BE08A; }
+.own .ic-svg, .show-item small .ic-svg { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; }
+.show-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 16px 2px 8px; font-weight: 700; font-size: 15px; }
+.show-sec span { font-size: 12px; font-weight: 600; color: var(--dim); }
+.show-strip { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 10px; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.show-strip::-webkit-scrollbar { display: none; }
+.show-item { flex: none; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.show-item small { font-size: 11px; color: var(--dim); }
+.show-item .card, .hero-card .card { cursor: pointer; }
+/* money lines in the shop */
+.mythic-line { font-size: 12px; color: var(--dim); margin-top: 4px; }
+.mythic-line b { color: #FF3D8B; }
+.mythic-line a, .rate a { color: #c9c0ff; }
+.rate { font-size: 11px; opacity: .85; }
+.show-item .card .foil, .hero-card .card .foil { opacity: .75; animation: foil 2.6s ease-in-out infinite; }
+.hero-val b { font-size: 21px; white-space: nowrap; }
